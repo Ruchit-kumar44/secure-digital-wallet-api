@@ -1,6 +1,5 @@
-import { pick } from "zod/mini";
 import { prisma } from "../config/prisma.js";
-import { createHash, hash } from "node:crypto";
+import { createHash,} from "node:crypto";
 import { AppError } from "./appError.js";
 
 const TTL_MS = 24 * 60 * 60 * 1000; //24hr expire time of idempotencyKey in ms
@@ -29,22 +28,26 @@ export function makeContext(
 }
 
 export async function findReplay(ctx: IdempotencyContext): Promise<Record<string, unknown> | null>{
-   const existing = await prisma.idempotencyKey.findUnique({where: {userId_key: { userId: ctx.userId, key: ctx.key }},});
+  const existing = await prisma.idempotencyKey.findUnique({where: {userId_key: { userId: ctx.userId, key: ctx.key }},});
    
-   //if idempotency doesnt exist
-   if(!existing) return null;
+  //if idempotency doesnt exist
+  if(!existing) return null;
 
-   //if idempotencykey expired
-   if(existing.expiresAt < new Date()){
-     throw new AppError(422, "This Idempotency-Key was already used with a different request");
-   }
+  //if idempotencykey expired
+  if(existing.expiresAt < new Date()){
+    throw new AppError(422, "This Idempotency-Key was already used with a different request");
+  }
 
-   //if idempotencykey is still in progress
-   if(!existing.responseBody){
+  if (existing.requestHash !== ctx.requestHash) {
+    throw new AppError(422, "This Idempotency-Key was already used with a different request");
+  }
+
+  //if idempotencykey is still in progress
+  if(!existing.responseBody){
     throw new AppError(409, "A request with this Idempotency-Key is still being processed");
-   }
+  }
 
-   return existing.responseBody as Record<string, unknown>;
+  return existing.responseBody as Record<string, unknown>;
 }
 
 
