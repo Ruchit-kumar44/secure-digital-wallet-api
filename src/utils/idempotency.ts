@@ -48,7 +48,7 @@ export async function findReplay(ctx: IdempotencyContext): Promise<Record<string
 }
 
 
-export async function claimKey(db: DbClient, ctx: IdempotencyContext, body: object){
+export async function claimKey(db: DbClient, ctx: IdempotencyContext){
    return db.idempotencyKey.create({
     data: {
       userId: ctx.userId,

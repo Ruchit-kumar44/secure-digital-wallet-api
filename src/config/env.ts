@@ -21,6 +21,6 @@ export const env = {
   databaseUrl: e.DATABASE_URL,
   redisUrl: e.REDIS_URL,
   jwtAccessSecret: e.JWT_ACCESS_SECRET,
-  accessTtlSeconds: 15 * 60,
+  accessTtlSeconds: 30 * 60,
   refreshTtlDays: 7,
 }

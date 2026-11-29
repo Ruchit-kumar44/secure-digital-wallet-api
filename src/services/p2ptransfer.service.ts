@@ -3,6 +3,7 @@ import type { TransferInput } from "../schemas/transfer.schema.js";
 import { paiseToRupees, rupeesToPaise } from "../utils/amountConversion.js";
 import { MAX_WALLET_BALANCE } from "../utils/amountLimit.js";
 import { AppError } from "../utils/appError.js";
+import { claimKey, completeKey, findReplay, type IdempotencyContext } from "../utils/idempotency.js";
 import { verifyPassword } from "../utils/password.js";
 import { newReference } from "../utils/referenceId.js";
 import { withRetry } from "../utils/retry.js";
@@ -12,6 +13,7 @@ type MoveMoneyParams = {
   receiverWalletId: string;
   amount: bigint;
   note?: string | null;
+  idempotency?: IdempotencyContext;  //we are making this optional as to test our scripts 
 };
 
 //we separate this to test concurrency stress using scripts
@@ -23,7 +25,11 @@ async function moveMoney(p: MoveMoneyParams) {
   // 3.transatios helps in either full or rollback query
   return prisma.$transaction(
     async (tx) => {
-      //prevent deadlock
+
+      //use claim to generate idempotencyKey in transaction this should be first b4 locking wallet
+      if(p.idempotency) await claimKey(tx, p.idempotency);
+
+      //prevent deadlock by locking wallet in scending order
       const [first, second] = [p.senderWalletId, p.receiverWalletId].sort();
       await tx.$queryRaw`SELECT id FROM "Wallet" WHERE id = ${first} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "Wallet" WHERE id = ${second} FOR UPDATE`;
@@ -82,21 +88,27 @@ async function moveMoney(p: MoveMoneyParams) {
         ],
       });
 
-      return {
+      const result =  {
         reference: txn.reference,
         status: txn.status,
         amount: paiseToRupees(p.amount),
-        // to: { name: receiver.name, upiId: receiver.upiId },
         balance: paiseToRupees(senderAfter.balance),
-        createdAt: txn.createdAt,
+        createdAt: txn.createdAt.toISOString(), //we are using ISOString as resposnebody in completeKey method holds data in json and json could not hold date objects
       };
+
+      if (p.idempotency) await completeKey(tx, p.idempotency, result);
+      return result;
     },
     { maxWait: 10_000, timeout: 15_000 },
   );
   //{ maxWait, timeout }: Prisma interactive transactions give up after 2 seconds waiting for a free connection and 5 seconds of running time by default. Under 100 parallel transfers, some wait in line, so we allow 10 and 15 seconds. These are test-friendly values, not performance targets.
 }
 
-async function transfer(senderId: string, input: TransferInput) {
+async function transfer(
+  senderId: string,
+  input: TransferInput,
+  idempotency: IdempotencyContext,
+) {
   //rupees to paise conversion
   const amount = rupeesToPaise(input.amount);
 
@@ -123,16 +135,30 @@ async function transfer(senderId: string, input: TransferInput) {
   if (receiver.id === sender.id)
     throw new AppError(400, "You cannot send money to yourself");
 
-  const result = await withRetry(() =>
-    moveMoney({
-      senderWalletId: sender.wallet!.id,
-      receiverWalletId: receiver.wallet!.id,
-      amount: amount,
-      note: input.note ?? null,
-    }),
-  );
+  const to = { name: receiver.name, upiId: receiver.upiId };
 
-  return { ...result, to: { name: receiver.name, upiId: receiver.upiId } };
+  //check sameKey
+  const replay = await findReplay(idempotency);
+  //if replay then return response of idempotencyKey without doing transaction
+  if (replay) return { body: { ...replay, to }, replayed: true };
+
+  try {
+    const result = await withRetry(() =>
+      moveMoney({
+        senderWalletId: sender.wallet!.id,
+        receiverWalletId: receiver.wallet!.id,
+        amount: amount,
+        note: input.note ?? null,
+        idempotency,
+      }),
+    );
+    return { body: { ...result, to } };
+  } catch (e) {
+    const concurrentReplay = await findReplay(idempotency);
+    if (concurrentReplay)
+      return { body: { ...concurrentReplay, to }, replayed: true };
+    throw e;
+  }
 }
 
 export const p2ptransferService = { transfer, moveMoney };
