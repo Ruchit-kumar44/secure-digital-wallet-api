@@ -7,14 +7,20 @@ import { claimKey, completeKey, findReplay, type IdempotencyContext } from "../u
 import { verifyPassword } from "../utils/password.js";
 import { newReference } from "../utils/referenceId.js";
 import { withRetry } from "../utils/retry.js";
+import { recordFailed } from "./transactionState.js";
 
 type MoveMoneyParams = {
   senderWalletId: string;
   receiverWalletId: string;
   amount: bigint;
   note?: string | null;
+  type?: "TRANSFER" | "REFUND";                                          
+  originalTransactionId?: string;                                         
+  afterLock?: (tx: TxClient) => Promise<void>; 
   idempotency?: IdempotencyContext;  //we are making this optional as to test our scripts 
 };
+//lets transitionStatus accept either the normal client or the transaction client tx. That is how they run inside a transaction.
+type TxClient = Pick<typeof prisma, "transaction">; 
 
 //we separate this to test concurrency stress using scripts
 async function moveMoney(p: MoveMoneyParams) {
@@ -33,6 +39,8 @@ async function moveMoney(p: MoveMoneyParams) {
       const [first, second] = [p.senderWalletId, p.receiverWalletId].sort();
       await tx.$queryRaw`SELECT id FROM "Wallet" WHERE id = ${first} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "Wallet" WHERE id = ${second} FOR UPDATE`;
+
+       if (p.afterLock) await p.afterLock(tx);  
 
       const debited = await tx.wallet.updateMany({
         where: { id: p.senderWalletId, balance: { gte: p.amount } },
@@ -59,12 +67,13 @@ async function moveMoney(p: MoveMoneyParams) {
       const txn = await tx.transaction.create({
         data: {
           reference: newReference(),
-          type: "TRANSFER",
+          type: p.type ?? "TRANSFER",
           status: "SUCCESS",
           amount: p.amount,
           fromWalletId: p.senderWalletId,
           toWalletId: p.receiverWalletId,
           note: p.note ?? null, //Converts `undefined` to `null` so Prisma + exactOptionalPropertyTypes dont conflict
+          originalTransactionId: p.originalTransactionId ?? null, // same as note problem so make null    
         },
       });
 
@@ -90,6 +99,7 @@ async function moveMoney(p: MoveMoneyParams) {
 
       const result =  {
         reference: txn.reference,
+        type: txn.type,
         status: txn.status,
         amount: paiseToRupees(p.amount),
         balance: paiseToRupees(senderAfter.balance),
@@ -155,8 +165,20 @@ async function transfer(
     return { body: { ...result, to } };
   } catch (e) {
     const concurrentReplay = await findReplay(idempotency);
-    if (concurrentReplay)
+    if (concurrentReplay){
       return { body: { ...concurrentReplay, to }, replayed: true };
+    }
+    //record transaction as failed if it has statuscode 422
+    if (e instanceof AppError && e.statusCode === 422) {
+      await recordFailed({
+        type: "TRANSFER",
+        amount: amount,
+        fromWalletId: sender.wallet.id,
+        toWalletId: receiver.wallet.id,
+        note: input.note ?? null,
+        reason: e.message,
+      });
+    }
     throw e;
   }
 }

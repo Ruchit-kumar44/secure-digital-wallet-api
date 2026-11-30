@@ -5,6 +5,7 @@ import {MAX_WALLET_BALANCE } from "../utils/amountLimit.js";
 import { AppError } from "../utils/appError.js";
 import { claimKey, completeKey, findReplay, type IdempotencyContext } from "../utils/idempotency.js";
 import { newReference } from "../utils/referenceId.js";
+import { recordFailed } from "./transactionState.js";
 
 export const walletService = {
   async getWallet(userId: string) {
@@ -104,6 +105,17 @@ export const walletService = {
       const replay = await findReplay(idempotency);
       if (replay) return { body: replay, replayed: true }
     }
+        if (e instanceof AppError && e.statusCode === 422) {
+      await recordFailed({
+        type: "TOPUP",
+        amount: amount,
+        fromWalletId: system.id,
+        toWalletId: wallet.id,
+        note: input.note ?? null,
+        reason: e.message,
+      });
+    }
+    throw e;
     throw e
    }
   },
