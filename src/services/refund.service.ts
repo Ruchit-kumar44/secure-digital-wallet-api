@@ -38,13 +38,13 @@ export async function refundService(userId: string, reference: string, pin: stri
   try {
     const result = await withRetry(() =>
       p2ptransferService.moveMoney({
-        senderWalletId: orginalTxn.toWalletId!,
-        receiverWalletId: orginalTxn.fromWalletId!,
+        senderWalletId: orginalTxn.toWalletId!, //during refund reciever become sender 
+        receiverWalletId: orginalTxn.fromWalletId!,// sender become reciever 
         amount: orginalTxn.amount,
         type: "REFUND",
         originalTransactionId: orginalTxn.id,
         note: `Refund for ${orginalTxn.reference}`,
-        afterLock: async (tx) => {
+        afterLock: async (tx) => { //to change success status to reversed
           const ok = await transitionStatus(tx, orginalTxn.id, "SUCCESS", "REVERSED");
           if (!ok) throw new AppError(409, "This transaction was already refunded");
         },

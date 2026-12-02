@@ -35,11 +35,12 @@ async function moveMoney(p: MoveMoneyParams) {
       //use claim to generate idempotencyKey in transaction this should be first b4 locking wallet
       if(p.idempotency) await claimKey(tx, p.idempotency);
 
-      //prevent deadlock by locking wallet in scending order
+      //prevent deadlock by locking wallet in ascending order
       const [first, second] = [p.senderWalletId, p.receiverWalletId].sort();
       await tx.$queryRaw`SELECT id FROM "Wallet" WHERE id = ${first} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "Wallet" WHERE id = ${second} FOR UPDATE`;
 
+      //it is for if the transaction is for refund and this hapenning after wallet are locked idempotency checked
        if (p.afterLock) await p.afterLock(tx);  
 
       const debited = await tx.wallet.updateMany({
