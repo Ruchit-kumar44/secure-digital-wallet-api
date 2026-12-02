@@ -4,6 +4,7 @@ import { p2ptransferService } from "../services/p2ptransfer.service.js";
 import { paiseToRupees, rupeesToPaise } from "../utils/amountConversion.js";
 import { hashPassword } from "../utils/password.js";
 import { makeContext } from "../utils/idempotency.js";
+import { refundService } from "../services/refund.service.js";
 
 let counter = 0;
 
@@ -168,11 +169,42 @@ async function testDuplicateRequests() {
   check("sender was charged once  ₹950 left ", (await balanceOf(a.walletId)) === 95_0_00n);
 }
 
+//script to check to check doubleRefund prevention
+async function testDoubleRefund() {
+  console.log("\nTest 5: 10 parallel refund attempts (different keys) for the same payment");
+  const a = await createUser("A", 100_0, "123456");
+  const b = await createUser("B", 0, "654321");
+  const paid = await p2ptransferService.moveMoney({
+    senderWalletId: a.walletId,
+    receiverWalletId: b.walletId,
+    amount: rupeesToPaise(300),
+  });
+
+  const jobs = Array.from({ length: 10 }, (_, i) => {
+    const ctx = makeContext(b.id, `refund-key-${Date.now()}-${i}`, "POST /transactions/:reference/refund", {
+      reference: paid.reference,
+    });
+    return refundService(b.id, paid.reference, "654321", ctx);
+  });
+  const summary = summarize(await Promise.allSettled(jobs));
+  console.log(summary);
+
+  const original = await prisma.transaction.findUniqueOrThrow({ where: { reference: paid.reference } });
+  const refundRows = await prisma.transaction.count({ where: { originalTransactionId: original.id } });
+
+  check("exactly 1 refund succeeded", summary.ok === 1);
+  check("original is REVERSED", original.status === "REVERSED");
+  check("exactly one refund row exists", refundRows === 1);
+  check("A has the full 100,000 paise back", (await balanceOf(a.walletId)) === 100_000n);
+  check("B has 0 paise", (await balanceOf(b.walletId)) === 0n);
+}
+
 async function main() {
   await testOpposite();
   await testOverspend();
   await testTopUps();
   await testDuplicateRequests();
+  await testDoubleRefund();
   await prisma.$disconnect();
 }
 
