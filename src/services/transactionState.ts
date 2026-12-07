@@ -12,7 +12,7 @@ const ALLOWED: Record<Status, Status[]> = {
 }
 
 export function canTransition(from: Status, to: Status){
-   return ALLOWED[from].includes(to);
+  return ALLOWED[from].includes(to);
 }
 
 export async function transitionStatus(db: TxClient, id: string, from: Status, to: Status){

@@ -8,7 +8,8 @@
     "build": "tsc -b",
     "start": "tsc -b && node ./dist/server.js",
     "test:db-seed": "tsx src/scripts/seed.ts",
-    "test:concurrency": "tsx src/scripts/concurrency.ts"
+    "test:concurrency": "tsx src/scripts/concurrency.ts",
+    "test:seed-history": "tsx src/scripts/seed-history.ts"
   },
   "keywords": [],
   "author": "",

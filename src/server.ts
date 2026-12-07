@@ -5,7 +5,7 @@ import authRouter from "./routes/auth.routes.js";
 import userRouter from "./routes/user.route.js";
 import { walletRouter } from "./routes/wallet.routes.js";
 import { p2ptransferRouter } from "./routes/p2ptransfer.js";
-import { transactionRouter } from "./routes/refund.routes.js";
+import { transactionRouter } from "./routes/transactions.routes.js";
 
 const app = express();
 
@@ -20,6 +20,7 @@ app.use("/user", userRouter);
 app.use("/wallet", walletRouter);
 app.use("/transfers", p2ptransferRouter)
 app.use("/transactions", transactionRouter);
+
 
 //errorhandler middelwares
 app.use(notFound);

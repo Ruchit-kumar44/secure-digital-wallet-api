@@ -2,6 +2,7 @@ import { prisma } from "../config/prisma.js";
 import { AppError } from "../utils/appError.js";
 import { decodeCursor, encodeCursor } from "../utils/cursorPagination.js";
 import type { HistoryQuery } from "../schemas/history.schema.js";
+import { paiseToRupees } from "../utils/amountConversion.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -53,7 +54,7 @@ function toItem(t: TxnRow, me: string) {
     type: t.type,
     status: t.status,
     direction: incoming ? "IN" : "OUT",
-    amount: t.amount.toString(),
+    amount: paiseToRupees(t.amount),
     counterparty: other?.user ? { name: other.user.name, upiId: other.user.upiId } : null,
     note: t.note,
     failureReason: t.status === "FAILED" ? t.failureReason : null,
@@ -90,11 +91,11 @@ async function list(userId: string, q: HistoryQuery){
   const hasMore = rows.length > q.limit;
   const page = hasMore ? rows.slice(0, q.limit) : rows;
 
-   const last = page[page.length - 1];
-   return {
-       items: page.map((t) => toItem(t, walletId)),
-       nextCursor: hasMore && last ? encodeCursor(last.id) : null,
-   };
+  const last = page[page.length - 1];
+  return {
+    items: page.map((t) => toItem(t, walletId)),
+    nextCursor: hasMore && last ? encodeCursor(last.id) : null,
+  };
 }
 
 async function getOne(userId: string, reference: string) {

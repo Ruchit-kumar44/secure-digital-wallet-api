@@ -4,7 +4,7 @@ const reference = z.string().regex(/^TXN[0-9A-F]{12}$/, "Invalid transaction ref
 
 export const historySchema = z.object({
     query: z.object({
-        limit: z.coerce.number().int().min(1).max(50).default(20),
+      limit: z.coerce.number().int().min(1).max(50).default(20),
       cursor: z.string().min(1).max(100).optional(),
       type: z.enum(["TOPUP", "TRANSFER", "MERCHANT_PAYMENT", "REFUND"]).optional(),
       status: z.enum(["PENDING", "SUCCESS", "FAILED", "REVERSED"]).optional(),
