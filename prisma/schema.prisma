@@ -54,8 +54,21 @@ model User{
   wallet         Wallet?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+  
+  merchantProfile MerchantProfile?
 
   refreshTokens   RefreshToken[]
+}
+
+model MerchantProfile{
+  id            String  @id @default(uuid())
+
+  userId        String  @unique
+  user          User    @relation(fields: [userId], references: [id])
+
+  code          String  @unique
+  buisnessName  String
+  createdAt    DateTime @default(now())
 }
 
 model Wallet{
@@ -98,9 +111,13 @@ model Transaction{
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @updatedAt
 
+  //this is for pending transaction
+  expiresAt            DateTime?
+
   @@index([fromWalletId, createdAt])
   @@index([toWalletId, createdAt])
   @@index([status])
+  @@index([status, expiresAt])
 }
 
 model LedgerEntry{
@@ -109,7 +126,7 @@ model LedgerEntry{
   transactionId   String
   transaction     Transaction  @relation(fields: [transactionId], references: [id])
 
-  walletId         String
+  walletId         String     
   wallet           Wallet      @relation(fields: [walletId], references: [id])
 
   direction       EntryDirection
