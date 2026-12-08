@@ -7,7 +7,11 @@ import { claimKey, completeKey, findReplay, type IdempotencyContext } from "../u
 import { verifyPassword } from "../utils/password.js";
 import { newReference } from "../utils/referenceId.js";
 import { withRetry } from "../utils/retry.js";
+import verifyUserPin from "./pin.service.js";
 import { recordFailed } from "./transactionState.js";
+
+//lets transitionStatus accept either the normal client or the transaction client tx. That is how they run inside a transaction.
+type TxClient = Pick<typeof prisma, "transaction">; 
 
 type MoveMoneyParams = {
   senderWalletId: string;
@@ -18,9 +22,8 @@ type MoveMoneyParams = {
   originalTransactionId?: string;                                         
   afterLock?: (tx: TxClient) => Promise<void>; 
   idempotency?: IdempotencyContext;  //we are making this optional as to test our scripts 
+  settleTransactionId?: string;
 };
-//lets transitionStatus accept either the normal client or the transaction client tx. That is how they run inside a transaction.
-type TxClient = Pick<typeof prisma, "transaction">; 
 
 //we separate this to test concurrency stress using scripts
 async function moveMoney(p: MoveMoneyParams) {
@@ -41,7 +44,22 @@ async function moveMoney(p: MoveMoneyParams) {
       await tx.$queryRaw`SELECT id FROM "Wallet" WHERE id = ${second} FOR UPDATE`;
 
       //it is for if the transaction is for refund and this hapenning after wallet are locked idempotency checked
-       if (p.afterLock) await p.afterLock(tx);  
+      if (p.afterLock) await p.afterLock(tx);  
+      
+      if (p.settleTransactionId) {
+        const claimed = await tx.transaction.updateMany({
+          where: {
+            id: p.settleTransactionId,
+            status: "PENDING",
+            type: "MERCHANT_PAYMENT",
+            toWalletId: p.receiverWalletId,
+            amount: p.amount,
+            expiresAt: { gt: new Date() },
+          },
+          data: { status: "SUCCESS", fromWalletId: p.senderWalletId },
+        });
+        if (claimed.count === 0) throw new AppError(409, "This payment request is no longer payable");
+      }
 
       const debited = await tx.wallet.updateMany({
         where: { id: p.senderWalletId, balance: { gte: p.amount } },
@@ -65,7 +83,9 @@ async function moveMoney(p: MoveMoneyParams) {
       }
 
       //create transaction record
-      const txn = await tx.transaction.create({
+      const txn = p.settleTransactionId
+        ? await tx.transaction.findUniqueOrThrow({ where: { id: p.settleTransactionId } })
+        : await tx.transaction.create({
         data: {
           reference: newReference(),
           type: p.type ?? "TRANSFER",
@@ -124,15 +144,8 @@ async function transfer(
   const amount = rupeesToPaise(input.amount);
 
   // 1. Sender checks, done BEFORE any transaction
-  const sender = await prisma.user.findUnique({
-    where: { id: senderId },
-    include: { wallet: true },
-  });
-  if (!sender || !sender.wallet) throw new AppError(404, "Sender not found");
-  if (!sender.pinHash) throw new AppError(403, "Set a transaction PIN first");
-  //here verfiyPassword is utilised to verify pinHash
-  if (!(await verifyPassword(input.pin, sender.pinHash)))
-    throw new AppError(403, "Incorrect PIN");
+  //using VerifyUserPin method to verify user and pin 
+ const { user: sender, wallet: senderWallet } = await verifyUserPin(senderId, input.pin);
 
   //find reciever by upi id or phone number
   const receiver = await prisma.user.findUnique({
@@ -174,7 +187,7 @@ async function transfer(
       await recordFailed({
         type: "TRANSFER",
         amount: amount,
-        fromWalletId: sender.wallet.id,
+        fromWalletId: sender.wallet!.id,
         toWalletId: receiver.wallet.id,
         note: input.note ?? null,
         reason: e.message,

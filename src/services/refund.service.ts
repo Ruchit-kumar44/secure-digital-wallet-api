@@ -6,14 +6,12 @@ import { verifyPassword } from "../utils/password.js";
 import { transitionStatus } from "./transactionState.js";
 import { p2ptransferService } from "./p2ptransfer.service.js";
 import { withRetry } from "../utils/retry.js";
+import verifyUserPin from "./pin.service.js";
 
 
 export async function refundService(userId: string, reference: string, pin: string, idempotency: IdempotencyContext ){
-  const user = await prisma.user.findUnique({where: {id: userId}, include: {wallet: true}});
-  if (!user || !user.wallet) throw new AppError(404, "User not found");
-  if (!user.pinHash) throw new AppError(403, "Set a transaction PIN first");
-  //here verifyPassword method is used to verify Pin 
-  if (!(await verifyPassword(pin, user.pinHash))) throw new AppError(403, "Incorrect PIN");
+ 
+  const {wallet} = await verifyUserPin(userId, pin)
 
   // method to return result with referecne and body
   const withRef = (body: Record<string, unknown>) => ({ ...body, originalReference: reference });
@@ -26,7 +24,7 @@ export async function refundService(userId: string, reference: string, pin: stri
   const orginalTxn = await prisma.transaction.findUnique({where: {reference}})
 
   //handle 
-  if (!orginalTxn || orginalTxn.toWalletId !== user.wallet.id) throw new AppError(404, "Transaction not found");
+  if (!orginalTxn || orginalTxn.toWalletId !== wallet.id) throw new AppError(404, "Transaction not found");
   if (orginalTxn.type !== "TRANSFER" && orginalTxn.type !== "MERCHANT_PAYMENT") {
     throw new AppError(422, "This transaction cannot be refunded");
   }

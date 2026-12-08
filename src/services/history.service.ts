@@ -13,6 +13,7 @@ const include = {
 } as const;
 
 type Party = { user: { name: string; upiId: string } | null } | null;
+
 type TxnRow = {
   reference: string;
   type: string;
@@ -25,6 +26,7 @@ type TxnRow = {
   fromWallet: Party;
   toWallet: Party;
   originalTransaction: { reference: string } | null;
+  expiresAt: Date | null;
 };
 
 async function WalletIdOf(userId: string){
@@ -40,7 +42,7 @@ function involves(walletId: string) {
       { fromWalletId: walletId },
       {
         toWalletId: walletId,
-        OR: [{ status: { not: "FAILED" as const } }, { type: "TOPUP" as const }],
+        OR: [{ status: { not: "FAILED" as const } }, { type: "TOPUP" as const },  { fromWalletId: null },],
       },
     ],
   };
@@ -60,6 +62,7 @@ function toItem(t: TxnRow, me: string) {
     failureReason: t.status === "FAILED" ? t.failureReason : null,
     originalReference: t.originalTransaction?.reference ?? null,
     createdAt: t.createdAt.toISOString(),
+    expiresAt: t.expiresAt?.toISOString() ?? null
   };
 }
 
