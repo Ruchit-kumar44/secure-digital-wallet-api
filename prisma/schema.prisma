@@ -54,6 +54,8 @@ model User{
   wallet         Wallet?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+  failedPinAttempts Int       @default(0)
+  pinLockedUntil    DateTime?
   
   merchantProfile MerchantProfile?
 
