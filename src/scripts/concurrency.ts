@@ -5,6 +5,8 @@ import { paiseToRupees, rupeesToPaise } from "../utils/amountConversion.js";
 import { hashPassword } from "../utils/password.js";
 import { makeContext } from "../utils/idempotency.js";
 import { refundService } from "../services/refund.service.js";
+import { newReference } from "../utils/referenceId.js";
+import { paymentService } from "../services/requestPayment.service.js";
 
 let counter = 0;
 
@@ -199,12 +201,54 @@ async function testDoubleRefund() {
   check("B has 0 paise", (await balanceOf(b.walletId)) === 0n);
 }
 
+async function testParallelPayers() {
+  console.log("\nTest 6: 10 customers pay the same payment request at the same time");
+  const merchant = await createUser("Merchant", 0, "111111");
+  const customers = [];
+  for (let i = 0; i < 10; i++) customers.push(await createUser(`Customer${i}`, 500, "123456"));
+
+  const request = await prisma.transaction.create({
+    data: {
+      reference: newReference(),
+      type: "MERCHANT_PAYMENT",
+      status: "PENDING",
+      amount: rupeesToPaise(250),
+      toWalletId: merchant.walletId,
+      expiresAt: new Date(Date.now() + 10 * 60_000),
+    },
+  });
+
+  const results = await Promise.allSettled(
+    customers.map((c, i) =>
+      paymentService.pay(
+        c.id,
+        request.reference,
+        "123456",
+        makeContext(c.id, `pay-key-${Date.now()}-${i}`, "POST /payments/:reference/pay", { reference: request.reference }),
+      ),
+    ),
+  );
+  const summary = summarize(results);
+  console.log(summary);
+
+  const balances = await Promise.all(customers.map((c) => balanceOf(c.walletId)));
+  const entries = await prisma.ledgerEntry.count({ where: { transactionId: request.id } });
+  const settled = await prisma.transaction.findUniqueOrThrow({ where: { id: request.id } });
+
+  check("exactly 1 customer paid", summary.ok === 1);
+  check("only 1 customer was charged", balances.filter((b) => b < 50_000n).length === 1);
+  check("merchant received 25,000 paise exactly once", (await balanceOf(merchant.walletId)) === 25_000n);
+  check("exactly 2 ledger entries exist", entries === 2);
+  check("request is SUCCESS", settled.status === "SUCCESS");
+}
+
 async function main() {
   await testOpposite();
   await testOverspend();
   await testTopUps();
   await testDuplicateRequests();
   await testDoubleRefund();
+  await testParallelPayers()
   await prisma.$disconnect();
 }
 
