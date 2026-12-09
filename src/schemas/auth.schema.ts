@@ -5,7 +5,8 @@ export const registerSchema = z.object({
     name: z.string().trim().min(2).max(60),
     phone: z.string().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number"),
     password: z.string().min(8).max(72),
-   })
+    role:    z.enum(["USER", "MERCHANT",  "ADMIN" ]).optional()
+    })
 });
 
 export const loginSchema = z.object({

@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import type { HistoryQuery, StatementQuery } from "../schemas/history.schema.js";
 import { historyService } from "../services/history.service.js";
-import { statementService } from "../services/statement.js";
+import { statementService } from "../services/statement.service.js";
 
 export async function getListOfTransacctions(req: Request, res: Response){
   const query = res.locals.validated.query as HistoryQuery;
