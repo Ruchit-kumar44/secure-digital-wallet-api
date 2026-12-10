@@ -8,11 +8,15 @@ import { p2ptransferRouter } from "./routes/p2ptransfer.js";
 import { transactionRouter } from "./routes/transactions.routes.js";
 import { merchantRouter } from "./routes/merchant.routes.js";
 import { requestPaymentRouter } from "./routes/requestPayment.routes.js";
+import { globalLimiter } from "./middelware/limiters.js";
 
 const app = express();
 
 
 app.use(express.json());
+
+//rate limiter for all request
+app.use(globalLimiter);
 
 app.get("/", async(req, res)=>{
     res.json({message: "welcome to secure-wallet-api project"})

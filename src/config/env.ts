@@ -6,6 +6,7 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
   JWT_ACCESS_SECRET: z.string().min(32),
+  RATE_LIMIT_ENABLED: z.enum(["true", "false"]).default("true"),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -23,4 +24,5 @@ export const env = {
   jwtAccessSecret: e.JWT_ACCESS_SECRET,
   accessTtlSeconds: 30 * 60,
   refreshTtlDays: 7,
+  rateLimitEnabled: e.RATE_LIMIT_ENABLED === "true", 
 }
