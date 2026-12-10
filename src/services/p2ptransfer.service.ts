@@ -4,10 +4,10 @@ import { paiseToRupees, rupeesToPaise } from "../utils/amountConversion.js";
 import { MAX_WALLET_BALANCE } from "../utils/amountLimit.js";
 import { AppError } from "../utils/appError.js";
 import { claimKey, completeKey, findReplay, type IdempotencyContext } from "../utils/idempotency.js";
-import { verifyPassword } from "../utils/password.js";
 import { newReference } from "../utils/referenceId.js";
 import { withRetry } from "../utils/retry.js";
 import verifyUserPin from "./pin.service.js";
+import { enforcedSendRules } from "./rules.service.js";
 import { recordFailed } from "./transactionState.js";
 
 //lets transitionStatus accept either the normal client or the transaction client tx. That is how they run inside a transaction.
@@ -46,6 +46,15 @@ async function moveMoney(p: MoveMoneyParams) {
       //it is for if the transaction is for refund and this hapenning after wallet are locked idempotency checked
       if (p.afterLock) await p.afterLock(tx);  
       
+      //this check daily spent limit and first time recicver amount limit
+      await enforcedSendRules(tx, {
+        kind: p.settleTransactionId ? "MERCHANT_PAYMENT" : (p.type ?? "TRANSFER"),
+        senderWalletId: p.senderWalletId,
+        receiverWalletId: p.receiverWalletId,
+        amount: p.amount,
+      });
+
+      //to settle pending transactio to success
       if (p.settleTransactionId) {
         const claimed = await tx.transaction.updateMany({
           where: {
