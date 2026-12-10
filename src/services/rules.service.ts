@@ -6,7 +6,7 @@ import { AppError } from "../utils/appError.js";
 type DB = Pick<typeof prisma, "ledgerEntry" | "transaction">;
 
 export async function enforcedSendRules(
-  DB: DB,
+  db: DB,
   p: {
     kind: string;
     senderWalletId: string;
@@ -19,7 +19,7 @@ export async function enforcedSendRules(
 
   // Rule 1 rolling 24-hour sending cap, measured from the ledger
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const spent = await prisma.ledgerEntry.aggregate({
+  const spent = await db.ledgerEntry.aggregate({
     _sum: { amount: true },
     where: {
       walletId: p.senderWalletId,

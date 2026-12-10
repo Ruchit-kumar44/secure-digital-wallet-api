@@ -7,6 +7,8 @@ import { makeContext } from "../utils/idempotency.js";
 import { refundService } from "../services/refund.service.js";
 import { newReference } from "../utils/referenceId.js";
 import { paymentService } from "../services/requestPayment.service.js";
+import verifyUserPin from "../services/pin.service.js";
+import type { AppError } from "../utils/appError.js";
 
 let counter = 0;
 
@@ -242,13 +244,49 @@ async function testParallelPayers() {
   check("request is SUCCESS", settled.status === "SUCCESS");
 }
 
+//script to check 50 parallel wrong pin guesses it should pass only 5
+async function testPinBruteForce() {
+  console.log("\nTest 7: 50 parallel wrong-PIN guesses");
+  const a = await createUser("A", 0, "123456");
+  const results = await Promise.allSettled(
+    Array.from({ length: 50 }, () => verifyUserPin(a.id, "000000")),
+  );
+  const codes = results.map((r) => (r.status === "rejected" ? (r.reason as AppError).statusCode : 200));
+  console.log({ wrongPinAnswers: codes.filter((c) => c === 403).length, locked: codes.filter((c) => c === 429).length });
+
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: a.id } });
+  const correct = await Promise.allSettled([verifyUserPin(a.id, "123456")]);
+
+  check("at most 4 guesses got an 'incorrect PIN' answer", codes.filter((c) => c === 403).length <= 4);
+  check("the counter stopped at exactly 5", user.failedPinAttempts === 5);
+  check("the account is locked", !!user.pinLockedUntil && user.pinLockedUntil > new Date());
+  check("the correct PIN is rejected while locked", correct[0].status === "rejected" && (correct[0].reason as AppError).statusCode === 429);
+}
+
+//script to check daily limit cap
+async function testDailyCap() {
+  console.log("\nTest 8: 20 parallel ₹10,000 payments against a ₹1,00,000 daily cap");
+  const a = await createUser("A", 15_000_0);
+  const b = await createUser("B", 0);
+  const jobs = Array.from({ length: 20 }, () =>
+    p2ptransferService.moveMoney({ senderWalletId: a.walletId, receiverWalletId: b.walletId, amount: 1_000_000n }),
+  );
+  const summary = summarize(await Promise.allSettled(jobs));
+  console.log(summary);
+
+  check("exactly 10 payments succeeded", summary.ok === 10);
+  check("receiver has exactly 10,000,000 paise", (await balanceOf(b.walletId)) === 10_000_000n);
+}
+
 async function main() {
   await testOpposite();
   await testOverspend();
   await testTopUps();
   await testDuplicateRequests();
   await testDoubleRefund();
-  await testParallelPayers()
+  await testParallelPayers();
+  await testPinBruteForce();
+  await testDailyCap();
   await prisma.$disconnect();
 }
 
