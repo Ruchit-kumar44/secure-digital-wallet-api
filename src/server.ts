@@ -10,7 +10,7 @@ import { merchantRouter } from "./routes/merchant.routes.js";
 import { requestPaymentRouter } from "./routes/requestPayment.routes.js";
 import { globalLimiter } from "./middelware/limiters.js";
 
-const app = express();
+export const app = express();
 
 
 app.use(express.json());
