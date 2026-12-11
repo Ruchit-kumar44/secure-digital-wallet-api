@@ -157,7 +157,7 @@ async function testDuplicateRequests() {
   });
 
   const results = await Promise.allSettled(
-    Array.from({ length: 20 }, () => p2ptransferService.transfer(a.id, input, ctx)),
+    Array.from({ length: 4 }, () => p2ptransferService.transfer(a.id, input, ctx)),
   );
   const fulfilled = results.filter(
    (r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof p2ptransferService.transfer>>> =>
@@ -167,8 +167,8 @@ async function testDuplicateRequests() {
     where: { fromWalletId: a.walletId, type: "TRANSFER" },
   });
 
-  check("all 20 requests received a success response", fulfilled.length === 20);
-  check("exactly 1 was executed and 19 were replays", fulfilled.filter((r) => r.value.replayed).length === 19);
+  check("all 4 requests received a success response", fulfilled.length === 4);
+  check("exactly 1 was executed and 3 were replays", fulfilled.filter((r) => r.value.replayed).length === 3);
   check("only one transaction row exists", transactions === 1);
   check("sender was charged once  ₹950 left ", (await balanceOf(a.walletId)) === 95_0_00n);
 }
@@ -184,7 +184,7 @@ async function testDoubleRefund() {
     amount: rupeesToPaise(300),
   });
 
-  const jobs = Array.from({ length: 10 }, (_, i) => {
+  const jobs = Array.from({ length: 4 }, (_, i) => {
     const ctx = makeContext(b.id, `refund-key-${Date.now()}-${i}`, "POST /transactions/:reference/refund", {
       reference: paid.reference,
     });

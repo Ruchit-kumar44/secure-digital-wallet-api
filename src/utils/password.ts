@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs"
+import { env } from "../config/env.js"
 
-const SALT_ROUNDS = 12;
+const SALT_ROUNDS = env.bcryptRounds;
 
 //hash password
 export const hashPassword = (plain: string)=>{

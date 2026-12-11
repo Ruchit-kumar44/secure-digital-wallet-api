@@ -7,6 +7,7 @@ const schema = z.object({
   REDIS_URL: z.string().min(1),
   JWT_ACCESS_SECRET: z.string().min(32),
   RATE_LIMIT_ENABLED: z.enum(["true", "false"]).default("true"),
+  BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(15).default(12),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -25,4 +26,5 @@ export const env = {
   accessTtlSeconds: 30 * 60,
   refreshTtlDays: 7,
   rateLimitEnabled: e.RATE_LIMIT_ENABLED === "true", 
+  bcryptRounds: e.BCRYPT_ROUNDS
 }

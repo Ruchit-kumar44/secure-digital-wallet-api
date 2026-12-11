@@ -9,7 +9,10 @@
     "start": "tsc -b && node ./dist/server.js",
     "test:db-seed": "tsx src/scripts/seed.ts",
     "test:concurrency": "tsx src/scripts/concurrency.ts",
-    "test:seed-history": "tsx src/scripts/seed-history.ts"
+    "test:seed-history": "tsx src/scripts/seed-history.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
   },
   "keywords": [],
   "author": "",
@@ -31,8 +34,12 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.6",
     "@types/pg": "^8.23.1",
+    "@types/supertest": "^7.2.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "prisma": "^7.10.1",
+    "supertest": "^7.3.2",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }
