@@ -19,10 +19,12 @@ describe("auth", () => {
   });
 
   it("stores passwords and PINs as bcrypt hashes", async () => {
+    const bcryptRegex = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
+
     const user = await createUser();
     const row = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
-    expect(row.passwordHash).toMatch(/^\$2[aby]\$/);
-    expect(row.pinHash).toMatch(/^\$2[aby]\$/);
+    expect(row.passwordHash).toMatch(bcryptRegex);
+    expect(row.pinHash).toMatch(bcryptRegex);
   });
 
   it("rejects a duplicate phone with 409", async () => {

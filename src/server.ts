@@ -22,7 +22,7 @@ app.get("/", async(req, res)=>{
     res.json({message: "welcome to secure-wallet-api project"})
 });
 app.use("/auth", authRouter);
-app.use("/user", userRouter);
+app.use("/users", userRouter);
 app.use("/wallet", walletRouter);
 app.use("/transfers", p2ptransferRouter)
 app.use("/transactions", transactionRouter);

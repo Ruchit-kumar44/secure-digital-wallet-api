@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { expect } from "vitest";
 import { prisma } from "../../src/config/prisma";
 
+
 export const api = ()=> request(app)
 
 export type TestUser = {
@@ -22,7 +23,7 @@ export const newPhone = () =>
 export const auth = (u: TestUser) => ({ Authorization: `Bearer ${u.token}` });
 
 export async function topup(user: TestUser, amount: number, key = randomUUID()){
-   const res = await api().post("/wallet/top-up").set(auth(user)).set("Idempotency-Key", key).send({ amount });
+   const res = await api().post("/wallet/topup").set(auth(user)).set("Idempotency-Key", key).send({ amount });
    expect(res.status).toBe(201);
    return res.body;
 }
@@ -85,15 +86,15 @@ export function createPaymentRequest(merchant: TestUser, amount: number, opts: {
 
 export function payRequest(customer: TestUser, reference: string, opts: { pin?: string; key?: string } = {}) {
   return api()
-    .post(`/payments/${reference}/pay`)
+    .post(`/requestPayments/${reference}/pay`)
     .set(auth(customer))
     .set("Idempotency-Key", opts.key ?? randomUUID())
     .send({ pin: opts.pin ?? customer.pin });
 }
 
-export async function balanceOf(user: TestUser): Promise<bigint> {
+export async function balanceOf(user: TestUser){
   const res = await api().get("/wallet").set(auth(user));
-  return BigInt(res.body.balance);
+  return (res.body.balance);
 }
 
 
