@@ -165,3 +165,19 @@ model IdempotencyKey  {
   @@unique([userId, key])
   @@index([expiresAt])
 }
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  createdAt  DateTime @default(now())
+  userId     String?
+  action     String
+  entityType String?
+  entityId   String?
+  ip         String?
+  requestId  String?
+  metadata   Json?
+
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+  @@index([entityType, entityId])
+}

@@ -5,7 +5,9 @@ import { MAX_WALLET_BALANCE } from "../utils/amountLimit.js";
 import { AppError } from "../utils/appError.js";
 import { claimKey, completeKey, findReplay, type IdempotencyContext } from "../utils/idempotency.js";
 import { newReference } from "../utils/referenceId.js";
+import { currentActor } from "../utils/requestContext.js";
 import { withRetry } from "../utils/retry.js";
+import { audit } from "./auditLog.service.js";
 import verifyUserPin from "./pin.service.js";
 import { enforcedSendRules } from "./rules.service.js";
 import { recordFailed } from "./transactionState.js";
@@ -31,6 +33,12 @@ async function moveMoney(p: MoveMoneyParams) {
     throw new AppError(400, "sender and receiver wallet must be different");
   }
 
+  //to return userId ip from asynclocalStorage for audit method
+  const actor = currentActor(); 
+
+  //to write the type on settletransactionid condition
+  const kind = p.settleTransactionId ? "MERCHANT_PAYMENT" : (p.type ?? "TRANSFER");
+
   // 3.transatios helps in either full or rollback query
   return prisma.$transaction(
     async (tx) => {
@@ -48,7 +56,7 @@ async function moveMoney(p: MoveMoneyParams) {
       
       //this check daily spent limit and first time recicver amount limit
       await enforcedSendRules(tx, {
-        kind: p.settleTransactionId ? "MERCHANT_PAYMENT" : (p.type ?? "TRANSFER"),
+        kind: kind,
         senderWalletId: p.senderWalletId,
         receiverWalletId: p.receiverWalletId,
         amount: p.amount,
@@ -126,6 +134,28 @@ async function moveMoney(p: MoveMoneyParams) {
           },
         ],
       });
+
+     //for auditLog entry 
+      const auditActions = {
+        TRANSFER: "TRANSFER_COMPLETED",
+        REFUND: "REFUND_COMPLETED",
+        MERCHANT_PAYMENT: "MERCHANT_PAYMENT_COMPLETED",
+      } as const;
+      await audit(
+        auditActions[kind],
+        {
+          ...actor,
+          entityType: "Transaction",
+          entityId: txn.id,
+          metadata: {
+            reference: txn.reference,
+            amount: p.amount.toString(),
+            fromWalletId: p.senderWalletId,
+            toWalletId: p.receiverWalletId,
+          },
+        },
+        tx,
+      );
 
       const result =  {
         reference: txn.reference,

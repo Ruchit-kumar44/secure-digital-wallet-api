@@ -2,6 +2,7 @@ import { prisma } from "../config/prisma.js";
 import { MAX_PIN_ATTEMPTS, PIN_LOCK_MINUTES } from "../utils/amountLimit.js";
 import { AppError } from "../utils/appError.js";
 import { verifyPassword } from "../utils/password.js";
+import { auditBestEffort } from "./auditLog.service.js";
 
 function lockedError(until: Date | null){
   const ms = (until?.getTime() ?? Date.now()) - Date.now();
@@ -48,6 +49,7 @@ export default async function verifyUserPin(userId: string, pin: string){
   if(after.failedPinAttempts >= MAX_PIN_ATTEMPTS){
     const until = new Date(Date.now() + PIN_LOCK_MINUTES * 60_000);
     await prisma.user.updateMany({ where: { id: userId, pinLockedUntil: null }, data: { pinLockedUntil: until } });
+    await auditBestEffort("PIN_LOCKED", { userId, metadata: { minutes: PIN_LOCK_MINUTES } })
     throw lockedError(until);
   }
 

@@ -4,6 +4,7 @@ import { DUMMY_HASH, hashPassword, verifyPassword } from "../utils/password.js";
 import { generateRefreshToken, hashToken, signAccessToken } from "../utils/token.js";
 import { AppError } from "../utils/appError.js";
 import type { loginInput, refreshTokenInput, registerInput } from "../schemas/auth.schema.js";
+import { auditBestEffort } from "./auditLog.service.js";
 
 async function issueTokens(user: { id: string; role: string }) {
   const refreshToken = generateRefreshToken();
@@ -30,6 +31,9 @@ export const authService = {
           wallet: { create: {} },
         },
       });
+      //this to register this into auditLog table
+      await auditBestEffort("AUTH_REGISTERED", { userId: user.id })
+
       return { id: user.id, name: user.name, phone: user.phone, upiId: user.upiId };
     } catch (e) {
       if ((e as { code?: string }).code === "P2002") throw new AppError(409, "Phone already registered");
@@ -40,7 +44,13 @@ export const authService = {
   async login(input: loginInput) {
     const user = await prisma.user.findUnique({ where: { phone: input.phone } });
     const valid = await verifyPassword(input.password, user ? user.passwordHash : DUMMY_HASH);
-    if (!user || !valid) throw new AppError(401, "Invalid phone or password");
+    if (!user || !valid){ 
+      //to enter authloginfailed entry in auditLog
+      await auditBestEffort("AUTH_LOGIN_FAILED", { userId: user?.id ?? null, metadata: { phoneLast4: input.phone.slice(-4) } })
+      throw new AppError(401, "Invalid phone or password");
+    }
+    //entry in auditLog for login succeed
+    await auditBestEffort("AUTH_LOGIN_SUCCEEDED", { userId: user.id })
     return issueTokens(user);
   },
 
@@ -53,6 +63,7 @@ export const authService = {
         where: { userId: stored.userId, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      await auditBestEffort("AUTH_REFRESH_REUSE_DETECTED", { userId: stored.userId })
       throw new AppError(401, "Refresh token reuse detected, please log in again");
     }
     if (stored.expiresAt < new Date()) throw new AppError(401, "Refresh token expired");

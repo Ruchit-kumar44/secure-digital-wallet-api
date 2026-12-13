@@ -14,6 +14,7 @@ import {
 } from "../utils/idempotency.js";
 import { newReference } from "../utils/referenceId.js";
 import { transitionStatus } from "./transactionState.js";
+import { auditBestEffort } from "./auditLog.service.js";
 
 async function register(userId: string, input: RegisterMerchantInput) {
   const code = `MRCH${randomBytes(3).toString("hex").toUpperCase()}`;
@@ -21,6 +22,7 @@ async function register(userId: string, input: RegisterMerchantInput) {
     const merchantProfile = await prisma.merchantProfile.create({
       data: { userId, buisnessName: input.businessName, code },
     });
+    await auditBestEffort("MERCHANT_REGISTERED", { userId })
     return {
       buisnessName: merchantProfile.buisnessName,
       code: merchantProfile.code,
@@ -111,6 +113,7 @@ async function cancelPaymentRequest(userId: string, reference: string) {
   });
   if (!ok) throw new AppError(409, "Only pending payment requests can be cancelled");
 
+  await auditBestEffort("PAYMENT_REQUEST_CANCELLED", { userId, entityType: "Transaction", entityId: request.id })
   return { reference, status: "FAILED", failureReason: "Cancelled by merchant" };
 }
 

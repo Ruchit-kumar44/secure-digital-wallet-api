@@ -10,6 +10,7 @@ import {
   type IdempotencyContext,
 } from "../utils/idempotency.js";
 import { newReference } from "../utils/referenceId.js";
+import { audit } from "./auditLog.service.js";
 import { recordFailed } from "./transactionState.js";
 
 export const walletService = {
@@ -106,6 +107,13 @@ export const walletService = {
           ],
         });
 
+        //to create entry in auditLog
+         await audit(
+          "TOPUP_COMPLETED",
+          { userId, entityType: "Transaction", entityId: txn.id, metadata: { reference: txn.reference, amount: amount.toString() } },
+          tx,
+        );
+
         const result = {
           reference: txn.reference,
           type: txn.type,
@@ -135,7 +143,6 @@ export const walletService = {
           reason: e.message,
         });
       }
-      throw e;
       throw e;
     }
   },
