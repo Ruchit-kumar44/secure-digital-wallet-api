@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response  } from "express";
 import { env } from "../config/env.js";
 import { redis } from "../config/redis.js";
 import { AppError } from "../utils/appError.js";
+import { logger } from "../config/logger.js";
 
 
 const SCRIPT = `
@@ -40,7 +41,7 @@ export function rateLimiting(o: Options){
       }
    } catch(e){
       if (e instanceof AppError) throw e;
-      console.error("Rate limiter unavailable, allowing request:", (e as Error).message);
+      logger.warn({err: e}, "Rate limiter unavailable, allowing request:");
    }
    next();
  }

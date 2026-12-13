@@ -8,6 +8,9 @@ const schema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32),
   RATE_LIMIT_ENABLED: z.enum(["true", "false"]).default("true"),
   BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(15).default(12),
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  JOBS_ENABLED: z.enum(["true", "false"]).default("true"),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -26,5 +29,8 @@ export const env = {
   accessTtlSeconds: 30 * 60,
   refreshTtlDays: 7,
   rateLimitEnabled: e.RATE_LIMIT_ENABLED === "true", 
-  bcryptRounds: e.BCRYPT_ROUNDS
+  bcryptRounds: e.BCRYPT_ROUNDS,
+  nodeEnv: e.NODE_ENV,
+  logLevel: e.LOG_LEVEL,
+  jobsEnabled: e.JOBS_ENABLED === "true",
 }

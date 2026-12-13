@@ -1,3 +1,4 @@
+import { logger } from "../config/logger.js";
 import { prisma } from "../config/prisma.js";
 import { newReference } from "../utils/referenceId.js";
 
@@ -55,6 +56,6 @@ export async function recordFailed(d: {
       },
     });
   } catch (e) {
-    console.error("Could not record failed transaction", e);
+    logger.error({err: e}, "Could not record failed transaction");
   }
 }

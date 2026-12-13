@@ -9,18 +9,20 @@ import { transactionRouter } from "./routes/transactions.routes.js";
 import { merchantRouter } from "./routes/merchant.routes.js";
 import { requestPaymentRouter } from "./routes/requestPayment.routes.js";
 import { globalLimiter } from "./middelware/limiters.js";
+import { bindRequestContext, requestLogger } from "./middelware/requestLogger.middelware.js";
 
 export const app = express();
 
+app.use(requestLogger)
 
 app.use(express.json());
+
+app.use(bindRequestContext)
 
 //rate limiter for all request
 app.use(globalLimiter);
 
-app.get("/", async(req, res)=>{
-    res.json({message: "welcome to secure-wallet-api project"})
-});
+
 app.use("/auth", authRouter);
 app.use("/users", userRouter);
 app.use("/wallet", walletRouter);
