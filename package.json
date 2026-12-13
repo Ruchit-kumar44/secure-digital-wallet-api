@@ -12,7 +12,9 @@
     "test:seed-history": "tsx src/scripts/seed-history.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "test:cleanup": "tsx src/scripts/cleanup.ts",
+    "test:reconcile": "tsx src/scripts/reconcile"
   },
   "keywords": [],
   "author": "",

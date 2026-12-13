@@ -10,6 +10,10 @@ import { merchantRouter } from "./routes/merchant.routes.js";
 import { requestPaymentRouter } from "./routes/requestPayment.routes.js";
 import { globalLimiter } from "./middelware/limiters.js";
 import { bindRequestContext, requestLogger } from "./middelware/requestLogger.middelware.js";
+import { logger } from "./config/logger.js";
+import { startJobs } from "./jobs/index.js";
+import { prisma } from "./config/prisma.js";
+import { redis } from "./config/redis.js";
 
 export const app = express();
 
@@ -35,6 +39,24 @@ app.use("/requestPayments", requestPaymentRouter)
 app.use(notFound);
 app.use(errorHandler);
 
-app.listen(env.port, ()=>{
-    console.log("server is running")
-})
+const server = app.listen(env.port, ()=> logger.info({port: env.port}, "Server started"))
+
+const stopJobs = env.jobsEnabled ? startJobs() : () => {};
+
+
+//handles Graceful Shutdown and Unhandled Error Catching
+// Instead of killing your server instantly mid-payment when  press Ctrl+C or deploy new code, it safely finishes active money transfers before closing the database and exiting
+async function shutdown(signal: string) {
+  logger.info({ signal }, "Shutting down");
+  stopJobs();
+  server.close(async () => {
+    await prisma.$disconnect();
+    redis.disconnect();
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 10_000).unref();
+}
+
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("unhandledRejection", (reason) => logger.error({ err: reason }, "Unhandled rejection"));
