@@ -1,10 +1,10 @@
 import  express  from "express";
 import { env } from "./config/env.js";
-import { errorHandler, notFound } from "./middelware/errorHandler.middelware.js";
+import { errorHandler, notFound} from "./middelware/errorHandler.middelware.js";
 import authRouter from "./routes/auth.routes.js";
 import userRouter from "./routes/user.route.js";
 import { walletRouter } from "./routes/wallet.routes.js";
-import { p2ptransferRouter } from "./routes/p2ptransfer.js";
+import { p2ptransferRouter } from "./routes/p2ptransfer.route.js";
 import { transactionRouter } from "./routes/transactions.routes.js";
 import { merchantRouter } from "./routes/merchant.routes.js";
 import { requestPaymentRouter } from "./routes/requestPayment.routes.js";

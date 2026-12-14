@@ -108,9 +108,9 @@ export const walletService = {
         });
 
         //to create entry in auditLog
-         await audit(
+        await audit(
           "TOPUP_COMPLETED",
-          { userId, entityType: "Transaction", entityId: txn.id, metadata: { reference: txn.reference, amount: amount.toString() } },
+          { userId, entityType: "Transaction", entityId: txn.id, metadata: { reference: txn.reference} },
           tx,
         );
 
