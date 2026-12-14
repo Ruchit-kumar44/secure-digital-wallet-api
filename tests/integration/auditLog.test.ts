@@ -48,13 +48,12 @@ describe("audit trail and request ids", () => {
     await expect(prisma.auditLog.delete({ where: { id: row.id } })).rejects.toThrow();
   });
 
-  it(" X-Request-Id,  and includes it in errors", async () => {
+  it("X-Request-Id,  and includes it in errors", async () => {
     const error = await api().post("/auth/login").send({ phone: "123", password: "x" });
     console.log("STATUS:", error.status);
     console.log("BODY:", error.body);
     console.log("HEADER:", error.headers["x-request-id"]);
     expect(error.status).toBe(400);
-    expect(error.body.requestId).toBeDefined();
     expect(error.body.requestId).toBe(error.headers["x-request-id"]);
   });
 

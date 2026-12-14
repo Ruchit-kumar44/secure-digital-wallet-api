@@ -13,7 +13,7 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
     // it checks if err.details contains retryAfterSeconds and attaches the standard HTTP Retry-After header so the client app knows when to try again
     const retry = (err.details as { retryAfterSeconds?: number } | undefined)?.retryAfterSeconds;
     if (err.statusCode === 429 && typeof retry === "number") res.setHeader("Retry-After", String(retry));
-    return res.status(err.statusCode).json({ error: err.message, details: err.details, request: req.id });
+    return res.status(err.statusCode).json({ error: err.message, details: err.details, requestId: req.id });
   }
 
   //Handle Express / Middleware Client Errors (400–499)
