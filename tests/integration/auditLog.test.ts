@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { prisma } from "../../src/config/prisma.js";
 import { api, createUser, transfer } from "../helpers/api.js";
 import { useIntegrationDb } from "../helpers/hooks.js";
-import { paiseToRupees } from "../../src/utils/amountConversion.js";
 
 describe("audit trail and request ids", () => {
   useIntegrationDb();
