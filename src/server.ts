@@ -14,6 +14,7 @@ import { logger } from "./config/logger.js";
 import { startJobs } from "./jobs/index.js";
 import { prisma } from "./config/prisma.js";
 import { redis } from "./config/redis.js";
+import { mountDocs } from "./docs/swagger.js";
 
 export const app = express();
 
@@ -23,6 +24,8 @@ app.use(express.json());
 
 app.use(bindRequestContext)
 
+//openapi swagger ui helper function test api 
+mountDocs(app)
 //rate limiter for all request
 app.use(globalLimiter);
 

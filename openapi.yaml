@@ -1,0 +1,682 @@
+openapi: 3.0.3
+info:
+  title: Wallet Backend API
+  version: 1.0.0
+  description: >
+    A PhonePe/Paytm-style wallet and payments backend with simulated money.
+    Amounts in requests are strings in rupees. Amounts in responses
+    are strings of ruppees. Money-moving POST endpoints require an Idempotency-Key header.
+    Timestamps are ISO 8601 in UTC. To try the API: register, log in, then click Authorize
+    and paste the access token.
+servers:
+  - url: http://localhost:3000
+security:
+  - bearerAuth: []
+tags:
+  - { name: Auth }
+  - { name: Users }
+  - { name: Wallet }
+  - { name: Transfers }
+  - { name: Transactions }
+  - { name: Merchants }
+  - { name: Payments }
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Create an account and its wallet
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, phone, password]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 60 }
+                phone:
+                  {
+                    type: string,
+                    pattern: "^[6-9][0-9]{9}$",
+                    example: "7088550365",
+                  }
+                password: { type: string, minLength: 8, maxLength: 72, example: "StrongPass123!" }
+      responses:
+        "201":
+          description: Account created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisteredUser" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in and receive an access token and a refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, password]
+              properties:
+                phone: { type: string, example: "7088550365" }
+                password: { type: string, example: "StrongPass123!" }
+      responses:
+        "200":
+          description: Tokens
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tokens" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Exchange a refresh token for new tokens (the old refresh token is revoked)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefreshBody" }
+      responses:
+        "200":
+          description: New tokens
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tokens" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke a refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefreshBody" }
+      responses:
+        "204": { description: Logged out }
+
+  /users/me:
+    get:
+      tags: [Users]
+      summary: Current user and wallet balance
+      responses:
+        "200":
+          description: Profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Profile" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /users/me/pin:
+    post:
+      tags: [Users]
+      summary: Set the 6-digit transaction PIN (once)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PinBody" }
+      responses:
+        "204": { description: PIN set }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /wallet:
+    get:
+      tags: [Wallet]
+      summary: Wallet balance
+      responses:
+        "200":
+          description: Wallet
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Wallet" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /wallet/topup:
+    post:
+      tags: [Wallet]
+      summary: Add simulated money (100 to 5,000 rupees per top-up)
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount:
+                  {
+                    type: integer,
+                    minimum: 1,
+                    maximum: 50000,
+                    example: 5000,
+                  }
+                note: { type: string, maxLength: 100 }
+      responses:
+        "201":
+          description: Top-up completed (or the original response, if replayed)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TransactionResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /wallet/statement:
+    get:
+      tags: [Wallet]
+      summary: Monthly statement with opening and closing balance (IST months)
+      parameters:
+        - {
+            name: month,
+            in: query,
+            required: true,
+            schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" },
+            example: "2026-12",
+          }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Statement
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Statement" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /transfers:
+    post:
+      tags: [Transfers]
+      summary: Send money to a phone number or UPI ID
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to, amount, pin]
+              properties:
+                to:
+                  {
+                    type: string,
+                    description: Phone number or UPI ID,
+                    example: "9876543210@paywallet",
+                  }
+                amount:
+                  {
+                    type: integer,
+                    minimum: 100,
+                    maximum: 10000000,
+                    example: 25000,
+                  }
+                pin: { type: string, pattern: "^[0-9]{6}$" }
+                note: { type: string, maxLength: 100 }
+      responses:
+        "201":
+          description: Transfer completed (or the original response, if replayed)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TransferResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /transactions:
+    get:
+      tags: [Transactions]
+      summary: Transaction history, newest first, with cursor pagination
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - {
+            name: type,
+            in: query,
+            schema:
+              {
+                type: string,
+                enum: [TOPUP, TRANSFER, MERCHANT_PAYMENT, REFUND],
+              },
+          }
+        - {
+            name: status,
+            in: query,
+            schema:
+              { type: string, enum: [PENDING, SUCCESS, FAILED, REVERSED] },
+          }
+        - {
+            name: from,
+            in: query,
+            schema: { type: string, format: date-time },
+            description: Inclusive,
+          }
+        - {
+            name: to,
+            in: query,
+            schema: { type: string, format: date-time },
+            description: Exclusive,
+          }
+      responses:
+        "200":
+          description: A page of transactions
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TransactionPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /transactions/{reference}:
+    get:
+      tags: [Transactions]
+      summary: One transaction you took part in
+      parameters:
+        - { $ref: "#/components/parameters/Reference" }
+      responses:
+        "200":
+          description: Transaction
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TransactionItem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /transactions/{reference}/refund:
+    post:
+      tags: [Transactions]
+      summary: Refund a payment you received (full amount, once)
+      parameters:
+        - { $ref: "#/components/parameters/Reference" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PinBody" }
+      responses:
+        "201":
+          description: Refund completed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TransactionResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /merchants:
+    post:
+      tags: [Merchants]
+      summary: Register as a merchant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [businessName]
+              properties:
+                businessName: { type: string, minLength: 2, maxLength: 60 }
+      responses:
+        "201":
+          description: Merchant profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MerchantProfile" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /merchants/me:
+    get:
+      tags: [Merchants]
+      summary: Your merchant profile and balance
+      responses:
+        "200":
+          description: Merchant profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MerchantProfile" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /merchants/payment-requests:
+    post:
+      tags: [Merchants]
+      summary: Create a payment request (a pending transaction, like a QR code)
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount:
+                  {
+                    type: integer,
+                    minimum: 100,
+                    maximum: 10000000,
+                    example: 25000,
+                  }
+                note: { type: string, maxLength: 100 }
+                expiresInMinutes:
+                  { type: integer, minimum: 1, maximum: 1440, default: 15 }
+      responses:
+        "201":
+          description: Payment request created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentRequest" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /merchants/payment-requests/{reference}/cancel:
+    post:
+      tags: [Merchants]
+      summary: Cancel one of your pending payment requests
+      parameters:
+        - { $ref: "#/components/parameters/Reference" }
+      responses:
+        "200": { description: Cancelled }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /payments/{reference}:
+    get:
+      tags: [Payments]
+      summary: Look up a payment request before paying it
+      parameters:
+        - { $ref: "#/components/parameters/Reference" }
+      responses:
+        "200":
+          description: Payment request details
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentRequestView" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /payments/{reference}/pay:
+    post:
+      tags: [Payments]
+      summary: Pay a payment request with your PIN
+      parameters:
+        - { $ref: "#/components/parameters/Reference" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PinBody" }
+      responses:
+        "201":
+          description: Paid (or the original response, if replayed)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TransactionResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "410": { description: The payment request has expired }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >
+        8 to 64 characters (letters, digits, - or _). Use a new key for each new payment and reuse
+        it only when retrying the same request. A replay returns the original response with the
+        header Idempotent-Replayed true. The same key with different content returns 422.
+      schema:
+        {
+          type: string,
+          minLength: 8,
+          maxLength: 64,
+          pattern: "^[A-Za-z0-9_-]{8,64}$",
+        }
+    Reference:
+      name: reference
+      in: path
+      required: true
+      schema: { type: string, pattern: "^TXN[0-9A-F]{12}$" }
+      example: TXN3FA91C0B7E2D
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Cursor:
+      name: cursor
+      in: query
+      description: The nextCursor value from the previous page
+      schema: { type: string }
+
+  responses:
+    BadRequest:
+      description: Invalid input
+      content:
+        { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Unauthorized:
+      description: Missing or invalid credentials
+      content:
+        { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Forbidden:
+      description: Not allowed (wrong PIN, no PIN set, or not a merchant)
+      content:
+        { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    NotFound:
+      description: Not found
+      content:
+        { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Conflict:
+      description: Conflicts with the current state (duplicate, already refunded, already paid)
+      content:
+        { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Unprocessable:
+      description: A business rule rejected the request (insufficient balance, limits, key reused with different content)
+      content:
+        { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    TooManyRequests:
+      description: Rate limit or PIN lockout. See the Retry-After header.
+      headers:
+        Retry-After: { schema: { type: integer }, description: Seconds to wait }
+      content:
+        { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+        details: {}
+        requestId: { type: string }
+    Money:
+      type: string
+      pattern: "^-?[0-9]+$"
+      description: Amount in ruppee
+      example: "50000"
+    RegisteredUser:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        phone: { type: string }
+        upiId: { type: string, example: "7088550365@paywallet" }
+    Tokens:
+      type: object
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresIn:
+          { type: integer, description: Access token lifetime in seconds }
+    RefreshBody:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+    PinBody:
+      type: object
+      required: [pin]
+      properties:
+        pin: { type: string, pattern: "^[0-9]{6}$" }
+    Wallet:
+      type: object
+      properties:
+        id: { type: string }
+        balance: { $ref: "#/components/schemas/Money" }
+        currency: { type: string, example: INR }
+    Profile:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        phone: { type: string }
+        upiId: { type: string }
+        role: { type: string }
+        hasPin: { type: boolean }
+        wallet: { $ref: "#/components/schemas/Wallet" }
+    TransactionResult:
+      type: object
+      properties:
+        reference: { type: string }
+        type:
+          { type: string, enum: [TOPUP, TRANSFER, MERCHANT_PAYMENT, REFUND] }
+        status: { type: string, enum: [PENDING, SUCCESS, FAILED, REVERSED] }
+        amount: { $ref: "#/components/schemas/Money" }
+        balance: { $ref: "#/components/schemas/Money" }
+        createdAt: { type: string, format: date-time }
+    TransferResult:
+      allOf:
+        - { $ref: "#/components/schemas/TransactionResult" }
+        - type: object
+          properties:
+            to:
+              type: object
+              properties:
+                name: { type: string }
+                upiId: { type: string }
+    Party:
+      type: object
+      nullable: true
+      properties:
+        name: { type: string }
+        upiId: { type: string }
+    TransactionItem:
+      type: object
+      properties:
+        reference: { type: string }
+        type: { type: string }
+        status: { type: string }
+        direction: { type: string, enum: [IN, OUT] }
+        amount: { $ref: "#/components/schemas/Money" }
+        counterparty: { $ref: "#/components/schemas/Party" }
+        note: { type: string, nullable: true }
+        failureReason: { type: string, nullable: true }
+        originalReference: { type: string, nullable: true }
+        expiresAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+    TransactionPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/TransactionItem" }
+        nextCursor: { type: string, nullable: true }
+    Statement:
+      type: object
+      properties:
+        month: { type: string, example: "2026-12" }
+        currency: { type: string }
+        openingBalance: { $ref: "#/components/schemas/Money" }
+        totalCredits: { $ref: "#/components/schemas/Money" }
+        totalDebits: { $ref: "#/components/schemas/Money" }
+        closingBalance: { $ref: "#/components/schemas/Money" }
+        entries:
+          type: array
+          items:
+            type: object
+            properties:
+              reference: { type: string }
+              type: { type: string }
+              direction: { type: string, enum: [DEBIT, CREDIT] }
+              amount: { $ref: "#/components/schemas/Money" }
+              counterparty: { $ref: "#/components/schemas/Party" }
+              note: { type: string, nullable: true }
+              createdAt: { type: string, format: date-time }
+        nextCursor: { type: string, nullable: true }
+    MerchantProfile:
+      type: object
+      properties:
+        businessName: { type: string }
+        code: { type: string, example: MRCH7F3A9C }
+        balance: { $ref: "#/components/schemas/Money" }
+    PaymentRequest:
+      type: object
+      properties:
+        reference: { type: string }
+        type: { type: string }
+        status: { type: string }
+        amount: { $ref: "#/components/schemas/Money" }
+        note: { type: string, nullable: true }
+        expiresAt: { type: string, format: date-time }
+        merchant:
+          type: object
+          properties:
+            name: { type: string }
+            code: { type: string }
+    PaymentRequestView:
+      type: object
+      properties:
+        reference: { type: string }
+        status: { type: string }
+        amount: { $ref: "#/components/schemas/Money" }
+        note: { type: string, nullable: true }
+        expiresAt: { type: string, format: date-time, nullable: true }
+        expired: { type: boolean }
+        merchant:
+          type: object
+          nullable: true
+          properties:
+            name: { type: string }
+            code: { type: string }
