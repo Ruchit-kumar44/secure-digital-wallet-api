@@ -9,7 +9,7 @@ info:
     Timestamps are ISO 8601 in UTC. To try the API: register, log in, then click Authorize
     and paste the access token.
 servers:
-  - url: http://localhost:3000
+  - url: /
 security:
   - bearerAuth: []
 tags:

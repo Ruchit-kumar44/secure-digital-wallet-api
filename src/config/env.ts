@@ -11,6 +11,7 @@ const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   JOBS_ENABLED: z.enum(["true", "false"]).default("true"),
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0)
 });
 
 const parsed = schema.safeParse(process.env);
@@ -33,4 +34,5 @@ export const env = {
   nodeEnv: e.NODE_ENV,
   logLevel: e.LOG_LEVEL,
   jobsEnabled: e.JOBS_ENABLED === "true",
+  trustProxy: e.TRUST_PROXY
 }

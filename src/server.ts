@@ -17,6 +17,8 @@ import { redis } from "./config/redis.js";
 import { mountDocs } from "./docs/swagger.js";
 
 export const app = express();
+//// Tell Express: "Trust the 1st proxy in front of you (Render)"
+app.set("trust proxy", env.trustProxy);
 
 app.use(requestLogger)
 
