@@ -21,6 +21,7 @@ export  function startJobs(){
 
     void cleanup();  // 5 * 60_000,  Runs every 5 minutes (300,000 ms)
     const timers = [setInterval(cleanup, 5 * 60_000), setInterval(reconcile, 60 * 60_000)];
+    //prevents the timer alone from keeping Node alive if everything else closes
     timers.forEach((t) => t.unref());
     return () => timers.forEach((t) => clearInterval(t));
 }

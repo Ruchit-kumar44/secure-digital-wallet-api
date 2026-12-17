@@ -28,14 +28,16 @@ app.use(bindRequestContext)
 
 //openapi swagger ui helper function test api 
 mountDocs(app)
-//rate limiter for all request
-app.use(globalLimiter);
 
 app.get("/", (req, res)=>{
   res.status(200).json({
     info: "welcome to secure-digital-wallet-api go to /docs to test API endpoints in swaggwer ui"
   })
 })
+
+//rate limiter for all request
+app.use(globalLimiter);
+
 app.use("/auth", authRouter);
 app.use("/users", userRouter);
 app.use("/wallet", walletRouter);
